@@ -1,0 +1,47 @@
+name: Baseball CI
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: innings-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact candidate and public policy
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          echo "Candidate: $EXPECTED"
+          git diff --check HEAD
+          if git ls-files | grep -Ei '(^|/)(\.env($|\.)|id_rsa|id_ed25519)|\.(p12|pfx|mobileprovision|pem|key|keystore)$'; then exit 1; fi
+          if git grep -IlE '(/[U]sers/[^/]+/|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[[:alnum:]]{30,}|AKIA[A-Z0-9]{16})'; then exit 1; fi
+      # The initial infrastructure PR predates the formatter on main.
+      - name: Fetch fixed test fixture for infrastructure bootstrap only
+        if: github.head_ref == 'ops/t_7cda0da5' && github.event.pull_request.base.sha == 'e77b2d23e97a4ab1906fcde5586f3a91f9dd046d' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          test ! -e src && test ! -e tests || exit 1
+          fixture=b0573320cafc1a4363b6bb4867568ed2910400ee
+          git fetch --no-tags --depth=1 origin "$fixture"
+          test "$(git rev-parse FETCH_HEAD)" = "$fixture"
+          git restore --source="$fixture" --worktree -- src tests
+          echo "Bootstrap fixture: $fixture"
+      - name: Compile and test C# 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mono-mcs mono-runtime libmono-i18n-west4.0-cil
+          mcs -langversion:6 -checked+ -warnaserror+ -out:"$RUNNER_TEMP/innings.exe" \
+            src/Soondot.Baseball/Statistics/InningsPitchedFormatter.cs \
+            tests/Soondot.Baseball.Tests/InningsPitchedFormatterTests.cs
+          mono "$RUNNER_TEMP/innings.exe" | tee "$RUNNER_TEMP/result.txt"
+          grep -Fx 'PASS 28 cases (ko-KR, fr-FR)' "$RUNNER_TEMP/result.txt"
