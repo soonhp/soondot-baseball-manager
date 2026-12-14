@@ -22,6 +22,7 @@ internal static partial class SimulationTests
     private static void Main()
     {
         RandomVectors();
+        SnapshotIsolation();
         Decisions();
         Console.WriteLine("PASS {0} simulation checks", cases);
     }

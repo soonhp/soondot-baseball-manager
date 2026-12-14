@@ -49,8 +49,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mcs -langversion:6 -checked+ -warnaserror+ -target:library -out:"$RUNNER_TEMP/Engine.dll" \
+            src/Soondot.Baseball/Simulation/*.cs
           mcs -langversion:6 -checked+ -warnaserror+ -out:"$RUNNER_TEMP/simulation.exe" \
-            src/Soondot.Baseball/Simulation/*.cs \
-            tests/Soondot.Baseball.Tests/Simulation/*.cs
+            -r:"$RUNNER_TEMP/Engine.dll" tests/Soondot.Baseball.Tests/Simulation/*.cs
           mono "$RUNNER_TEMP/simulation.exe" | tee "$RUNNER_TEMP/simulation.txt"
-          grep -Fx 'PASS 122 simulation checks' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 173 simulation checks' "$RUNNER_TEMP/simulation.txt"

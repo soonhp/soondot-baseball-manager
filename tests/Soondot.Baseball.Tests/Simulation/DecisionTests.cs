@@ -36,6 +36,56 @@ internal static partial class SimulationTests
         Check(result.State == s && result.Events.Count == 0, "atomic " + reason);
     }
 
+    // Mono's array-backed read-only wrapper exposes the array via SyncRoot.
+    private static void Probe<T>(IReadOnlyList<T> view, int index, T replacement, string label)
+    {
+        var collection = view as System.Collections.ICollection;
+        var array = collection == null ? null : collection.SyncRoot as T[];
+        if (array != null)
+        {
+            array[index] = replacement;
+            Console.WriteLine("SyncRoot write: " + label);
+        }
+    }
+
+    private static void CheckView<T>(IReadOnlyList<T> view, string label)
+    {
+        Check(!(view is System.Collections.ICollection) && !(view is ICollection<T>), label);
+        int i = 0;
+        foreach (var item in (System.Collections.IEnumerable)view)
+            Check(Object.Equals(item, view[i++]), label + " enumeration");
+        Check(i == view.Count, label + " count");
+    }
+
+    private static void SnapshotIsolation()
+    {
+        foreach (var command in new[] { Cmd(), Cmd(choice: "keep", target: null) })
+        {
+            bool change = command.Choice == "change";
+            var result = Defense.Step(Fixture(), command);
+            var state = result.State;
+            Probe(state.AcceptedCommands, 0, Cmd(id: "replacement"), "history");
+            Probe(state.Bases, 2, new Runner("b", "relief"), "bases");
+            Probe(state.Players, 0, state.Players[1], "players");
+            Probe(result.Events, 0, change ? result.Events[1] : null, "events");
+
+            Reject(state, command, "duplicateCommand");
+            Check(state.AcceptedCommands.Count == 1 && state.AcceptedCommands[0] == command, "history");
+            Check(state.Bases[1].ResponsiblePitcherId == "old" &&
+                  state.Bases[2].ResponsiblePitcherId == "starter", "runner responsibility");
+            Check(state.ActivePitcherId == (change ? "relief" : "starter") &&
+                  state.Players[0].Status == (change ? Participation.Removed : Participation.ActivePitcher) &&
+                  state.Players[1].Status == (change ? Participation.ActivePitcher : Participation.Bench), "pitchers");
+            Check(result.Events.Count == (change ? 2 : 1) && result.Events[0].Type == "decision" &&
+                  result.Events[0].Seq == 13 && (!change || (result.Events[1].Type == "pitcherChanged" &&
+                  result.Events[1].Seq == 14)), "ordered events");
+            CheckView(state.AcceptedCommands, "history");
+            CheckView(state.Bases, "bases");
+            CheckView(state.Players, "players");
+            CheckView(result.Events, "events");
+        }
+    }
+
     private static void Decisions()
     {
         var prior = Cmd(id: "prior", seq: 11, team: "A", choice: "careful", target: null);
@@ -65,9 +115,9 @@ internal static partial class SimulationTests
               change.EffectivePitchNo == 9, "change payload");
         Check(s.PendingDefense && s.ActivePitcherId == "starter" && s.LastSeq == 12 &&
               s.AcceptedCommands.Count == 1 && s.Players[1].Status == Participation.Bench, "source");
-        Throws<NotSupportedException>(() => ((IList<Player>)next.Players)[0] = null);
-        Throws<NotSupportedException>(() => ((IList<Runner>)next.Bases)[1] = null);
-        Throws<NotSupportedException>(() => ((IList<Command>)next.AcceptedCommands).Clear());
+        Throws<InvalidCastException>(() => ((IList<Player>)next.Players)[0] = null);
+        Throws<InvalidCastException>(() => ((IList<Runner>)next.Bases)[1] = null);
+        Throws<InvalidCastException>(() => ((IList<Command>)next.AcceptedCommands).Clear());
         Reject(next, c, "duplicateCommand");
         Reject(next, Cmd(id: "fresh", seq: 14), "wrongPhase");
         var keep = Cmd(choice: "keep", target: null, seq: 0, pitch: 1);

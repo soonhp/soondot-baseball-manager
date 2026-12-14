@@ -60,7 +60,7 @@ namespace Soondot.Baseball.Simulation
         internal StepResult(DefenseState state, params GameEvent[] events)
         {
             State = state;
-            Events = Array.AsReadOnly(events);
+            Events = new SnapshotList<GameEvent>(events);
         }
     }
 

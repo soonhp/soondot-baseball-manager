@@ -1,9 +1,28 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Soondot.Baseball.Simulation
 {
+    // Do not implement ICollection: on Mono, SyncRoot can expose backing storage.
+    internal sealed class SnapshotList<T> : IReadOnlyList<T>
+    {
+        private readonly List<T> items = new List<T>();
+
+        internal SnapshotList(IEnumerable<T> source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            // Never pass our storage to a caller-supplied ICollection<T>.CopyTo.
+            foreach (var item in source) items.Add(item);
+        }
+
+        public int Count => items.Count;
+        public T this[int index] => items[index];
+        public IEnumerator<T> GetEnumerator() => items.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     public sealed class Command
     {
         public string CommandId { get; }
@@ -90,9 +109,9 @@ namespace Soondot.Baseball.Simulation
             Outs = outs;
             Balls = balls;
             Strikes = strikes;
-            Bases = Array.AsReadOnly(bases.ToArray());
-            Players = Array.AsReadOnly(players.ToArray());
-            AcceptedCommands = Array.AsReadOnly(acceptedCommands.ToArray());
+            Bases = new SnapshotList<Runner>(bases);
+            Players = new SnapshotList<Player>(players);
+            AcceptedCommands = new SnapshotList<Command>(acceptedCommands);
             Match = match;
             Ai = ai;
 
