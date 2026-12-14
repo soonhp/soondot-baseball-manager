@@ -45,3 +45,12 @@ jobs:
             tests/Soondot.Baseball.Tests/InningsPitchedFormatterTests.cs
           mono "$RUNNER_TEMP/innings.exe" | tee "$RUNNER_TEMP/result.txt"
           grep -Fx 'PASS 28 cases (ko-KR, fr-FR)' "$RUNNER_TEMP/result.txt"
+      - name: Compile and test synthetic simulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mcs -langversion:6 -checked+ -warnaserror+ -out:"$RUNNER_TEMP/simulation.exe" \
+            src/Soondot.Baseball/Simulation/*.cs \
+            tests/Soondot.Baseball.Tests/Simulation/*.cs
+          mono "$RUNNER_TEMP/simulation.exe" | tee "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 122 simulation checks' "$RUNNER_TEMP/simulation.txt"
