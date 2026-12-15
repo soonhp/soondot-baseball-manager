@@ -31,15 +31,23 @@ namespace Soondot.Baseball.Simulation
             }
         }
 
-        static string Project(GameState s, ResolvedPitch p, out GameStep step)
+        internal static string CheckTurn(GameState s, string gameId, long seq, long pitchNo,
+            string pitcher, string batter)
+        {
+            if (gameId != s.GameId) return "wrongGame";
+            if (seq != s.LastSeq) return "staleSeq";
+            if (s.Ended) return "gameEnded";
+            if (pitchNo != (long)s.PitchNo+1 || pitcher != s.PitcherId || batter != s.BatterId)
+                return "wrongPitch";
+            return "ok";
+        }
+
+        internal static string Project(GameState s, ResolvedPitch p, out GameStep step)
         {
             step = null;
             if (s == null || !ValidPitch(p)) return "invalidPitch";
-            if (p.GameId != s.GameId) return "wrongGame";
-            if (p.ExpectedLastSeq != s.LastSeq) return "staleSeq";
-            if (s.Ended) return "gameEnded";
-            if (p.PitchNo != (long)s.PitchNo+1 || p.PitcherId != s.PitcherId || p.BatterId != s.BatterId)
-                return "wrongPitch";
+            string reason = CheckTurn(s,p.GameId,p.ExpectedLastSeq,p.PitchNo,p.PitcherId,p.BatterId);
+            if (reason != "ok") return reason;
             var next = s.Copy();
             next.PitchNo = (int)p.PitchNo;
             var play = CountPitch(next, p);

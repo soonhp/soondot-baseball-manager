@@ -124,5 +124,6 @@ internal static partial class ProgressTests
         }
         Assert(GameProgress.Start("g", Side("A"), Side("A")).State == null, "same team");
         Console.WriteLine("PASS {0} progress checks", checks);
+        ResolverTests();
     }
 }

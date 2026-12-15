@@ -57,3 +57,6 @@ jobs:
           grep -Fx 'PASS 173 simulation checks' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 8 synthetic games, 461 pitches, 1041 events replayed' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 4824 progress checks' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'Synthetic fixture SHA256: ab763df566747f3f4c070fc4279b063b6329bdeccff357f284a2ab7f07755a98' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 64 resolved games, 14754 pitches, 20969 events replayed' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 162005 resolver checks' "$RUNNER_TEMP/simulation.txt"
