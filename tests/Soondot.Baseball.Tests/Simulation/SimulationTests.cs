@@ -19,8 +19,9 @@ internal static partial class SimulationTests
         throw new Exception("Expected " + typeof(T).Name);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Length != 0) { ProgressTests.CheckpointProcess(args); return; }
         RandomVectors();
         SnapshotIsolation();
         Decisions();

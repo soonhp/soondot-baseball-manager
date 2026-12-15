@@ -125,7 +125,7 @@ namespace Soondot.Baseball.Simulation
             return new StepResult(next, events);
         }
 
-        private static Player Substitute(Player player, PitcherChanged change)
+        internal static Player Substitute(Player player, PitcherChanged change)
         {
             if (player.PlayerId != change.OutId && player.PlayerId != change.InId) return player;
             var status = player.PlayerId == change.OutId ? Participation.Removed : Participation.ActivePitcher;
