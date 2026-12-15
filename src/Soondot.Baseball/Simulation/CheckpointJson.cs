@@ -12,7 +12,7 @@ namespace Soondot.Baseball.Simulation
         sealed class TooLarge : Exception { }
         static void Require(bool valid) { if (!valid) throw new FormatException(); }
 
-        // Closed JSON subset: unescaped ID alphabet, nonnegative Int32,
+        // Only v1 uses the closed subset: unescaped ID alphabet, nonnegative Int32,
         // boolean and null. No allocation based on a saved count or sequence.
         // Keep offsets, not a DOM of boxed values for long fatigue series.
         struct Json
@@ -65,7 +65,77 @@ namespace Soondot.Baseball.Simulation
             internal string Optional() => Word("null") ? null : Str();
             internal int? OptionalNumber() => Word("null") ? (int?)null : Num();
 
-            void Skip(int depth)
+            // Validate the entire envelope before dispatch. Decode keys for
+            // duplicate detection, but don't materialize unknown value strings.
+            internal string JsonString(bool capture = true)
+            {
+                Require(Take('"'));
+                int start = pos;
+                StringBuilder decoded = null;
+                while (Current != '"')
+                {
+                    Require(Current >= ' ');
+                    if (text[pos++] != '\\') continue;
+                    if (capture)
+                    {
+                        if (decoded == null) decoded = new StringBuilder();
+                        decoded.Append(text,start,pos-start-1);
+                    }
+                    char c = Current;
+                    pos++;
+                    if (c == 'u')
+                    {
+                        int value = 0;
+                        for (int i=0; i<4; i++)
+                        {
+                            int digit = "0123456789abcdefABCDEF".IndexOf(Current);
+                            Require(digit >= 0);
+                            value = value*16 + (digit >= 16 ? digit-6 : digit);
+                            pos++;
+                        }
+                        c = (char)value;
+                    }
+                    else
+                    {
+                        int escape = "\"\\/bfnrt".IndexOf(c);
+                        Require(escape >= 0);
+                        c = "\"\\/\b\f\n\r\t"[escape];
+                    }
+                    if (capture) decoded.Append(c);
+                    start = pos;
+                }
+                int length = pos++ - start;
+                if (!capture) return null;
+                return decoded == null ? text.Substring(start,length) : decoded.Append(text,start,length).ToString();
+            }
+
+            void Digits()
+            {
+                int start = pos;
+                while (Current >= '0' && Current <= '9') pos++;
+                Require(pos > start);
+            }
+            void SkipNumber()
+            {
+                if (Current == '-') pos++;
+                if (Current == '0') pos++; else Digits();
+                if (Current == '.') { pos++; Digits(); }
+                if (Current == 'e' || Current == 'E')
+                {
+                    pos++;
+                    if (Current == '-' || Current == '+') pos++;
+                    Digits();
+                }
+            }
+            internal int Version()
+            {
+                int version = Num();
+                Space();
+                Require(Current == ',' || Current == '}');
+                return version;
+            }
+
+            void Skip(int depth, bool envelope = false)
             {
                 Space();
                 if (Current == '{' || Current == '[')
@@ -74,15 +144,24 @@ namespace Soondot.Baseball.Simulation
                     bool obj = text[pos++] == '{';
                     char end = obj ? '}' : ']';
                     if (Take(end)) return;
+                    var keys = obj && envelope ? new HashSet<string>(StringComparer.Ordinal) : null;
                     do
                     {
-                        if (obj) { Str(); Require(Take(':')); }
-                        Skip(depth+1);
+                        if (obj)
+                        {
+                            if (envelope) Require(keys.Count < 64 && keys.Add(JsonString()));
+                            else Str();
+                            Require(Take(':'));
+                        }
+                        Skip(depth+1,envelope);
                     } while (Take(','));
                     Require(Take(end));
                 }
-                else if (Current == '"') Str();
-                else if (!Word("null") && !Word("true") && !Word("false")) Num();
+                else if (Current == '"') { if (envelope) JsonString(false); else Str(); }
+                else if (!Word("null") && !Word("true") && !Word("false"))
+                {
+                    if (envelope) SkipNumber(); else Num();
+                }
             }
             internal Dictionary<string,Json> Fields(bool root = false)
             {
@@ -92,10 +171,10 @@ namespace Soondot.Baseball.Simulation
                 {
                     do
                     {
-                        string key = Str();
+                        string key = root ? JsonString() : Str();
                         Require(fields.Count < 64 && Take(':'));
                         fields.Add(key,this); // duplicate key is an error
-                        Skip(1);
+                        Skip(1,root);
                     } while (Take(','));
                     Require(Take('}'));
                 }

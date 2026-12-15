@@ -31,6 +31,34 @@ internal static partial class ProgressTests
         DenyBody(Encoding.UTF8.GetBytes(body.Remove(at,from.Length).Insert(at,to)),from,reason);
     }
 
+    static void CheckVersions(string body)
+    {
+        const string version = "\"formatVersion\":1";
+        string future = body.Replace(version,"\"formatVersion\":2");
+        var cases = new[] {
+            body.Replace("\"engineVersion\":\"1\"","\"engineVersion\":\"1.1\""),
+            future.Insert(1,"\"label\":\"시험\","),
+            future.Insert(1,"\"newValue\":0.5,"),
+            "{\"saveVersion\":1,\"name\":\"시험\"}"
+        };
+        var results = cases.Select(x => MatchCheckpoint.Restore(Encoding.UTF8.GetBytes(x))).ToArray();
+        Assert(results.All(r => r.Reason == "unsupported" && r.State == null),
+            "engine, label, decimal, season: "+string.Join(",",results.Select(r => r.Reason+"/null="+(r.State == null))));
+        Mutate(body,version,"\"formatVersion\":1.0");
+        Mutate(body,"\"outs\":1","\"outs\":1e0");
+        Mutate(body,"\"g1\"","\"시험\"");
+        Mutate(body,"\"rulesVersion\":\"1\"","\"rulesVersion\":\"1.2\"","unsupported");
+        const string prefix = "{\"saveVersion\":1,\"extra\":";
+        DenyBody(Encoding.UTF8.GetBytes(prefix+"[\"\\uD83D\\uDE00\\n\",-1.25e+3,2147483648]}"),"extensions","unsupported");
+        foreach (string bad in new[] {"01","1.","-","1e+","[1,]","\"\\x\"","\"\\u00zz\"","\"\n\"",
+            "{\"a\":0,\"\\u0061\":1}","null,\"saveVersion\":2","null}{}"})
+            DenyBody(Encoding.UTF8.GetBytes(prefix+bad+"}"),bad);
+        DenyBody(Encoding.UTF8.GetBytes(prefix+new string('[',64)+new string(']',64)+"}"),"future depth","tooLarge");
+        var invalid = Encoding.UTF8.GetBytes(prefix+"\"x\"}");
+        invalid[invalid.Length-3] = 0xff;
+        DenyBody(invalid,"future utf8");
+    }
+
     static void CheckCorruption(MatchState change, MatchState walk)
     {
         string b = Body(change), w = Body(walk);
@@ -89,6 +117,7 @@ internal static partial class ProgressTests
         Console.WriteLine("PASS synthetic p2023 C1/C2 x3: 255 pitches, 378 events, 4-5, differences=0");
         var s = RoundTrip(StopAt("p2023",10));
         var d = RoundTrip(Decide(s,"aggressive"));
+        CheckVersions(Body(d));
         var change = RoundTrip(Decide(d,"change","BR"));
         var walk = RoundTrip(ThrowOne(change));
         CheckCorruption(change,walk);

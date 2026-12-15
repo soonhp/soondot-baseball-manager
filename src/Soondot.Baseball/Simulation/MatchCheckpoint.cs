@@ -97,10 +97,16 @@ namespace Soondot.Baseball.Simulation
             try
             {
                 string text = new UTF8Encoding(false,true).GetString(bytes);
-                var root = new Json(text).Fields(true);
-                if (root.ContainsKey("saveVersion") || root["format"].Str() != "match-test" ||
-                    root["formatVersion"].Num() != 1 || root["engineVersion"].Str() != "1" || root["rulesVersion"].Str() != "1")
+                var header = new Json(text).Fields(root:true);
+                if (header.ContainsKey("saveVersion"))
+                {
+                    header["saveVersion"].Version();
                     return new RestoreResult("unsupported");
+                }
+                if (header["format"].JsonString() != "match-test" || header["formatVersion"].Version() != 1 ||
+                    header["engineVersion"].JsonString() != "1" || header["rulesVersion"].JsonString() != "1")
+                    return new RestoreResult("unsupported");
+                var root = new Json(text).Fields();
                 var state = Decode(root["games"].Items().Single());
                 new Json(text).Check(Document(state));
                 return new RestoreResult("ok",state);
