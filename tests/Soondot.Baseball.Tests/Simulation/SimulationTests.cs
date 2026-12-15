@@ -25,6 +25,7 @@ internal static partial class SimulationTests
         SnapshotIsolation();
         Decisions();
         Console.WriteLine("PASS {0} simulation checks", cases);
+        ProgressTests.Run();
     }
 
     // Independent Python hashlib + arbitrary precision arithmetic modulo 2^64.
