@@ -69,11 +69,12 @@ namespace Soondot.Baseball.Simulation
                 new PitchStep(game,match,new SnapshotList<ProgressEvent>(new ProgressEvent[0]));
         }
 
-        static string Project(GameState game, RngV1 match, PitchInput p, out PitchStep step)
+        internal static string Project(GameState game, RngV1 match, PitchInput p, out PitchStep step,
+            bool pendingDecision = false)
         {
             step = null;
             if (game == null || match == null || p == null || !p.Valid) return "invalidPitch";
-            string reason = GameProgress.CheckTurn(game,p.GameId,p.ExpectedLastSeq,p.PitchNo,p.PitcherId,p.BatterId);
+            string reason = GameProgress.CheckTurn(game,p.GameId,p.ExpectedLastSeq,p.PitchNo,p.PitcherId,p.BatterId,pendingDecision);
             if (reason != "ok") return reason;
 
             // The caller supplies the game's match stream. Stage even unused draws

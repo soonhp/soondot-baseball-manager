@@ -68,17 +68,23 @@ namespace Soondot.Baseball.Simulation
     {
         public static string Validate(DefenseState state, Command command)
         {
-            if (command == null || !Id.Valid(command.CommandId) || !Id.Valid(command.GameId) ||
+            return Check(state, command, false, state != null && state.PendingDefense);
+        }
+
+        internal static string Check(DefenseState state, Command command, bool offense, bool pending)
+        {
+            if (state == null || command == null || !Id.Valid(command.CommandId) || !Id.Valid(command.GameId) ||
                 !Id.Valid(command.TeamId) || command.ExpectedLastSeq < 0 || command.ExpectedLastSeq > int.MaxValue ||
                 command.EffectivePitchNo < 1 || command.EffectivePitchNo > int.MaxValue ||
-                (command.Choice != "keep" && command.Choice != "change") ||
+                (offense ? command.Choice != "careful" && command.Choice != "aggressive" :
+                    command.Choice != "keep" && command.Choice != "change") ||
                 (command.Choice == "change" ? !Id.Valid(command.TargetId) : command.TargetId != null))
                 return "invalidCommand";
             if (command.GameId != state.GameId) return "wrongGame";
             if (state.AcceptedCommands.Any(c => c.CommandId == command.CommandId)) return "duplicateCommand";
             if (command.ExpectedLastSeq != state.LastSeq) return "staleSeq";
             if (state.Ended) return "gameEnded";
-            if (!state.PendingDefense) return "wrongPhase";
+            if (!pending) return "wrongPhase";
             if (command.TeamId != state.TeamId) return "wrongTeam";
 
             bool change = command.Choice == "change";

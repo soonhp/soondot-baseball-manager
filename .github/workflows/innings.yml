@@ -60,3 +60,5 @@ jobs:
           grep -Fx 'Synthetic fixture SHA256: ab763df566747f3f4c070fc4279b063b6329bdeccff357f284a2ab7f07755a98' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 64 resolved games, 14754 pitches, 20969 events replayed' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 162005 resolver checks' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'Synthetic resume p2023: pitches=255, events=378, score=4-5, position=00000000000004fb' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 1949 synthetic session checks' "$RUNNER_TEMP/simulation.txt"
