@@ -56,4 +56,4 @@ jobs:
           mono "$RUNNER_TEMP/simulation.exe" | tee "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 173 simulation checks' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 8 synthetic games, 461 pitches, 1041 events replayed' "$RUNNER_TEMP/simulation.txt"
-          grep -Fx 'PASS 4798 progress checks' "$RUNNER_TEMP/simulation.txt"
+          grep -Fx 'PASS 4824 progress checks' "$RUNNER_TEMP/simulation.txt"

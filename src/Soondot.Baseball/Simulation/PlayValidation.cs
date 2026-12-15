@@ -29,6 +29,10 @@ namespace Soondot.Baseball.Simulation
                 }
                 if (m.Call == "out")
                 {
+                    // Until this call the runner was live. No earlier call for
+                    // a trailing runner could have gone beyond this bag.
+                    for (int behind = 0; behind < m.From; behind++)
+                        if (moves[behind]?.To > m.To) return false;
                     outs++;
                     if (s.Outs+outs > 3) return false;
                     if (s.Outs+outs == 3) third = ThirdOut(s, moves, m);

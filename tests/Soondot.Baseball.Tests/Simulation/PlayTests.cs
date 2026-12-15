@@ -24,6 +24,31 @@ internal static partial class ProgressTests
         return Send(s, "inPlay", Play("out", s.Outs == 2 ? "beforeFirst" : null, Out(s))).State;
     }
 
+    static void RetirementOrder()
+    {
+        var s = Send(Start(),"hbp").State;
+        var lead = Out(s,1,2);
+        var triple = Safe(s,0,3);
+        var home = Out(s,0,4);
+        Reject(s,Pitch(s,"inPlay",Play("triple",null,triple,lead)),"invalidPlay");
+        Reject(s,Pitch(s,"inPlay",Play("out",null,home,lead)),"invalidPlay");
+
+        var hit = Send(s,"inPlay",Play("triple",null,lead,triple)).State;
+        Assert(hit.Outs == 1 && hit.Bases[2].PlayerId == s.BatterId, "triple after retirement");
+        var pair = Send(s,"inPlay",Play("out",null,lead,home)).State;
+        Assert(pair.Outs == 2 && pair.Bases.All(r => r == null), "home tag after retirement");
+        var tag = Send(s,"inPlay",Play("out",null,Out(s,0,2),Safe(s,1,2))).State;
+        Assert(tag.Outs == 1 && tag.Bases[1] == s.Bases[0], "tag at same bag");
+
+        var two = Send(s,"hbp").State;
+        var first = Safe(two,0,1);
+        var trailing = Out(two,1,4);
+        var ahead = Out(two,2,3);
+        Reject(two,Pitch(two,"inPlay",Play("single",null,trailing,first,ahead)),"invalidPlay");
+        var legal = Send(two,"inPlay",Play("single",null,ahead,first,trailing)).State;
+        Assert(legal.Outs == 2 && legal.Bases[0].PlayerId == two.BatterId, "runner follows earlier out");
+    }
+
     static void OrderedCalls()
     {
         var one = Send(Start(), "hbp").State;
@@ -75,6 +100,7 @@ internal static partial class ProgressTests
     static void Boundaries()
     {
         OrderedCalls();
+        RetirementOrder();
         var s = Send(Start(), "hbp").State;
         var first = Safe(s,0,1);
         var second = Safe(s,1,2);
