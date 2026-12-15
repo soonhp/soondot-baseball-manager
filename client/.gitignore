@@ -1,0 +1,17 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build*/
+/obj/
+/*.csproj
+/*.sln*
+/*.png
+/*.log
+/.vs*/
+
+# Keep only the settings needed to open and run the preview.
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt
+!/ProjectSettings/ProjectSettings.asset
+!/ProjectSettings/EditorBuildSettings.asset
