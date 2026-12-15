@@ -44,6 +44,11 @@ namespace Soondot.Baseball.Simulation
             next.PitchNo = (int)p.PitchNo;
             var play = CountPitch(next, p);
             if (p.BattedPlay != null && !ValidPlay(s, play)) return "invalidPlay";
+            if (p.BattedPlay != null && s.Inning == 9 && s.Half == "bottom")
+            {
+                play = LimitWalkOff(s, play);
+                if (play == null || (play != p.BattedPlay && !ValidPlay(s, play))) return "invalidPlay";
+            }
             try
             {
                 var events = new List<ProgressEvent> { new PitchEvent(next, p) };
@@ -115,7 +120,12 @@ namespace Soondot.Baseball.Simulation
                     }
                     if (i > 0 && n.Bases[i-1] == null) continue;
                     last = Math.Max(i, last+1);
-                    if (last > i) credited.Add(new Move(i == 0 ? n.BatterId : n.Bases[i-1].PlayerId, i, last, "safe"));
+                    if (last > i)
+                    {
+                        // A missing mandatory advance cannot be inferred from an out.
+                        if (play.Moves.Any(x => x.From == i && x.Call == "out")) return null;
+                        credited.Add(new Move(i == 0 ? n.BatterId : n.Bases[i-1].PlayerId, i, last, "safe"));
+                    }
                 }
                 string kind = play.Kind;
                 if (kind == "double" || kind == "triple")
@@ -130,7 +140,6 @@ namespace Soondot.Baseball.Simulation
 
         static void Apply(GameState n, BattedPlay play, List<ProgressEvent> events)
         {
-            if (n.Inning == 9 && n.Half == "bottom") play = LimitWalkOff(n, play);
             var bases = n.Bases.ToArray();
             int outs = 0, runs = 0;
             foreach (var m in play.Moves) if (m.From > 0) bases[m.From-1] = null;

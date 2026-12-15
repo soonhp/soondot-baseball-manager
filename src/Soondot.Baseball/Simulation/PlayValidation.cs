@@ -36,15 +36,17 @@ namespace Soondot.Baseball.Simulation
             }
             if (moves[0] == null || third != play.ThirdOutKind) return false;
 
-            // A trailing survivor may neither pass a lead runner nor share a bag.
-            int previous = 0;
-            for (int i=0; i<=3; i++)
+            // Even a tag attempt cannot go beyond a live lead runner. Only
+            // survivors occupy a bag; a tag at the same bag is possible.
+            int leadBase = 4;
+            for (int i=3; i>=0; i--)
             {
                 if (i > 0 && s.Bases[i-1] == null) continue;
-                if (moves[i]?.Call == "out") continue;
                 int destination = moves[i]?.To ?? i;
-                if (destination <= previous && destination != 4) return false;
-                previous = destination;
+                if (destination > leadBase) return false;
+                if (moves[i]?.Call == "out") continue;
+                if (destination == leadBase && destination != 4) return false;
+                leadBase = destination;
             }
             var batter = moves[0];
             bool safe = batter.Call == "safe";
@@ -58,6 +60,7 @@ namespace Soondot.Baseball.Simulation
                 case "error": return safe && batter.To < 4;
                 case "out": return outs > 0 && (!safe || batter.To == 1);
                 case "sacFly": case "sacBunt":
+                    if (play.Kind == "sacFly" && play.Moves[0].From != 0) return false;
                     return !safe && batter.To == 1 && s.Outs < 2 && play.Moves.Any(m =>
                         m.From > 0 && m.Call == "safe" && (play.Kind == "sacBunt" || m.To == 4));
                 default: return false;

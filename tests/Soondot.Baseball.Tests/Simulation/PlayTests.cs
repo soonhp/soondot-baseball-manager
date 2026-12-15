@@ -24,8 +24,57 @@ internal static partial class ProgressTests
         return Send(s, "inPlay", Play("out", s.Outs == 2 ? "beforeFirst" : null, Out(s))).State;
     }
 
+    static void OrderedCalls()
+    {
+        var one = Send(Start(), "hbp").State;
+        Reject(one, Pitch(one,"inPlay",Play("out",null,Out(one,0,3))), "invalidPlay");
+        var two = Send(one,"hbp").State;
+        var bypass = new BattedPlay("single","CF",null,new[] { Out(two,1,4), Safe(two,0,1) },null);
+        Reject(two, Pitch(two,"inPlay",bypass), "invalidPlay");
+        var advance = Play("single",null,Safe(two,2,4),Out(two,1,4),Safe(two,0,1));
+        var next = Send(two,"inPlay",advance).State;
+        Assert(next.AwayRuns == 1 && next.Outs == 1 && next.Bases[0].PlayerId == two.BatterId,
+            "lead runner scores before tag");
+
+        var s = Start();
+        for (int i=0; i<51; i++) s = Retire(s);
+        s = Send(s,"inPlay",Play("triple",null,Safe(s,0,3))).State;
+        var score = Safe(s,3,4);
+        Reject(s, Pitch(s,"inPlay",Play("sacFly",null,score,Out(s))), "invalidPlay");
+        var fly = Play("sacFly",null,Out(s),score);
+        var win = Send(s,"inPlay",fly);
+        var record = (PlayEvent)win.Events[1];
+        Assert(record.Kind == "sacFly" && Same(record.Moves,fly.Moves) && record.OutsAdded == 1 &&
+            record.RunsAdded == 1 && win.State.Outs == 1 && win.State.HomeRuns == 1 &&
+            win.State.Bases.All(r => r == null) && win.State.EndReason == "walkOff" &&
+            win.Events[2] is GameEndedEvent && Same(win,GameProgress.Step(s,Pitch(s,"inPlay",fly))),
+            "walk-off catch and run");
+        // A later, unforced tag can be omitted for a hit, not for an out
+        // whose only retirement would then disappear.
+        var pair = Send(s,"inPlay",Play("double",null,Safe(s,0,2))).State;
+        var tag = Out(pair,2,4);
+        var hit = Safe(pair,0,1);
+        Reject(pair, Pitch(pair,"inPlay",Play("out",null,score,tag,hit)), "invalidPlay");
+        var single = Send(pair,"inPlay",Play("single",null,score,tag,hit));
+        var credited = (PlayEvent)single.Events[1];
+        Assert(credited.Kind == "single" && credited.OutsAdded == 0 && credited.RunsAdded == 1 &&
+            credited.Moves.Count == 2 && single.State.Bases[1] == pair.Bases[1] &&
+            single.State.EndReason == "walkOff", "omit unforced tag after winning run");
+        var corners = Send(s,"hbp").State;
+        var late = Out(corners,1,3);
+        var first = Safe(corners,0,1);
+        Reject(corners, Pitch(corners,"inPlay",Play("out",null,score,late,first)), "invalidPlay");
+        Reject(corners, Pitch(corners,"inPlay",Play("single",null,score,late,first)), "invalidPlay");
+        var early = Send(corners,"inPlay",Play("out",null,late,score,first));
+        var play = (PlayEvent)early.Events[1];
+        Assert(play.Kind == "out" && play.Moves[0].Call == "out" && play.OutsAdded == 1 &&
+            play.RunsAdded == 1 && early.State.Outs == 1 && early.State.HomeRuns == 1 &&
+            early.State.Bases[0].PlayerId == corners.BatterId, "tag before winning run");
+    }
+
     static void Boundaries()
     {
+        OrderedCalls();
         var s = Send(Start(), "hbp").State;
         var first = Safe(s,0,1);
         var second = Safe(s,1,2);
