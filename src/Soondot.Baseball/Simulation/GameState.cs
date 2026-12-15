@@ -103,7 +103,11 @@ namespace Soondot.Baseball.Simulation
         public int PitchNo { get; internal set; }
         public string EndReason { get; internal set; }
         public bool Ended => EndReason != null;
-        public string PitcherId => (Half == "top" ? Home : Away).Lineup.StarterId;
+        public GameSide Fielding => Half == "top" ? Home : Away;
+        public GameSide Batting => Half == "top" ? Away : Home;
+        public IReadOnlyList<Player> Players { get; internal set; }
+        public string PitcherId => Players.Single(p => p.TeamId == Fielding.TeamId &&
+            p.Status == Participation.ActivePitcher).PlayerId;
         public string BatterId => (Half == "top" ? Away.Lineup.Order[AwaySlot-1] : Home.Lineup.Order[HomeSlot-1]).PlayerId;
         public IReadOnlyList<Runner> Bases { get; internal set; } = new SnapshotList<Runner>(new Runner[3]);
 
@@ -112,6 +116,17 @@ namespace Soondot.Baseball.Simulation
             GameId = gameId;
             Away = away;
             Home = home;
+            Players = new SnapshotList<Player>(Initial(away).Concat(Initial(home)));
+        }
+
+        static IEnumerable<Player> Initial(GameSide team)
+        {
+            foreach (var p in team.Roster)
+            {
+                var status = p.PlayerId == team.Lineup.StarterId ? Participation.ActivePitcher :
+                    team.Lineup.Order.Any(x => x.PlayerId == p.PlayerId) ? Participation.InLineup : Participation.Bench;
+                yield return new Player(p.PlayerId, team.TeamId, p.Eligible.Contains("P"), status);
+            }
         }
 
         internal GameState Copy() => (GameState)MemberwiseClone();

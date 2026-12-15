@@ -32,11 +32,12 @@ namespace Soondot.Baseball.Simulation
         }
 
         internal static string CheckTurn(GameState s, string gameId, long seq, long pitchNo,
-            string pitcher, string batter)
+            string pitcher, string batter, bool pendingDecision = false)
         {
             if (gameId != s.GameId) return "wrongGame";
             if (seq != s.LastSeq) return "staleSeq";
             if (s.Ended) return "gameEnded";
+            if (pendingDecision) return "wrongPhase";
             if (pitchNo != (long)s.PitchNo+1 || pitcher != s.PitcherId || batter != s.BatterId)
                 return "wrongPitch";
             return "ok";
