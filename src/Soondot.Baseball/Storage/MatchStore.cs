@@ -180,9 +180,11 @@ namespace Soondot.Baseball.Storage
             catch (Failure e)
             {
                 frozen = true;
-                result = new StoreResult(active,e.Reason,e.Stage,e.Errno,files.Uncertain ? attempted : null);
+                if (result?.Reason == "media") return result; // Dispose after a hard stop
+                var cause = files.FirstMedia ?? e;
+                result = new StoreResult(active,cause.Reason,cause.Stage,cause.Errno,files.Uncertain ? attempted : null);
                 try { files.Quarantine(); }
-                catch (Failure q) { result = new StoreResult(active,"media",q.Stage,q.Errno,result.Attempt); }
+                catch (Failure) { /* Best effort only. Keep the original media incident. */ }
             }
             catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)
             {

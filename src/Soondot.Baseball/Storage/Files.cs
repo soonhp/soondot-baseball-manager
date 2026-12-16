@@ -29,7 +29,8 @@ namespace Soondot.Baseball.Storage
 
         int dir = -1;
         internal Func<string,int> Probe { get; set; }
-        internal bool Uncertain, MediaError;
+        internal bool Uncertain;
+        internal Failure FirstMedia { get; private set; }
 
         int Check(string stage, int result)
         {
@@ -43,9 +44,12 @@ namespace Soondot.Baseball.Storage
                 case 4: if (stage == "lock") reason = "busy"; break;
                 case 5: reason = "placement"; break;
                 case 6: if (stage.EndsWith("Sync")) reason = "syncUnsupported"; break;
-                case 7: MediaError = true; reason = "media"; break;
+                case 7: reason = "media"; break;
             }
-            throw new Failure(stage,reason,e);
+            // A finally close or the other slot may fail before Run sees this exception.
+            var failure = new Failure(stage,reason,e);
+            if (reason == "media" && FirstMedia == null) FirstMedia = failure;
+            throw failure;
         }
 
         internal void Point(string stage)
@@ -70,9 +74,8 @@ namespace Soondot.Baseball.Storage
         // Best effort only: a failing volume may reject even the quarantine marker.
         internal void Quarantine()
         {
-            if (!MediaError || dir < 0) return;
-            int fd = slot_open(dir,".media-error",1);
-            if (fd < 0) return;
+            if (FirstMedia == null || dir < 0) return;
+            int fd = Check("markerCreate",slot_open(dir,".media-error",1));
             int file = sync_fd(fd), closed = close_fd(fd), parent = sync_fd(dir);
             Check("markerSync",file);
             Check("markerClose",closed);

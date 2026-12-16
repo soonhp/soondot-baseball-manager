@@ -23,7 +23,7 @@ int occupied(int dir) {
     DIR *stream = fdopendir(fd);
     if (!stream) {
         int error = errno;
-        return close(fd) ? -errno : -error;
+        return close(fd) && error != EIO ? -errno : -error;
     }
     int result;
     for (;;) {
@@ -35,7 +35,7 @@ int occupied(int dir) {
             break;
         }
     }
-    return closedir(stream) ? -errno : result;
+    return closedir(stream) && result != -EIO ? -errno : result;
 }
 int slot_open(int dir, const char *name, int create) {
     int flags = create ? O_CREAT | O_EXCL | O_WRONLY : O_RDONLY | O_NONBLOCK;

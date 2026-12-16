@@ -7,6 +7,8 @@ Headless Mono only. Use a private, existing local directory with cooperating wri
 - Storage errors freeze the lane. After disposal, pass a surviving uncertain result to `Open(path, result)` to compare the exact attempted bytes or previous generation, digest and command history. Without a receipt a fresh process cannot infer ACK delivery. Both reopen paths recheck both slots and sync the selected file and directory. Never automatically replay a request. Treat `media` as a hard stop: preserve the directory for external investigation. The quarantine marker is best effort; if the medium cannot persist a marker, a caller must retain the incident outside that volume. A successful later sync is not proof of repair.
 - With `confirmationRequired`, present `.Recovery` (including order, generation, seq and digest). Only after explicit confirmation call `RecoverTo(newPath, confirmedGeneration, confirmedDigest)` with a separate empty directory. Use the returned handle, not the frozen source. No in-place repair. No recovery fallback for access errors, unsupported versions, excessive size or conflicting valid peers.
 
+On EIO, `Result` keeps the first failing `Stage`, `Errno` and `media` reason through close, quarantine and disposal. Record this incident outside the affected volume even if a later diagnostic open succeeds. The `compound` test binary injects read or write EIO, then ENOSPC on file close, marker creation and directory close. Each descriptor is closed once.
+
 Run from the repository root with Mono, a C compiler and Python 3:
 
 ```sh

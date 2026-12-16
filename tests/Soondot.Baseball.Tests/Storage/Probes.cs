@@ -3,10 +3,15 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.IO;
+using System.Runtime.InteropServices;
 using Soondot.Baseball.Storage;
 
 internal static partial class ProgressTests
 {
+    [DllImport("slots")] static extern void arm(int writing);
+    [DllImport("slots")] static extern int close_count();
+    [DllImport("slots")] static extern int marker_count();
+
     static void ProbeFile(string[] args)
     {
         string path = args[1];
@@ -27,6 +32,20 @@ internal static partial class ProgressTests
         using (var store = MatchStore.Open(path))
         {
             var r = store.Result;
+            if (args[0] == "compound")
+            {
+                Assert(r.Seq == 15,"compound fixture");
+                arm(args[2] == "write" ? 1 : 0);
+                var incident = Next(store,r.State);
+                Console.WriteLine("{0} {1} {2} seq={3} next={4}",incident.Stage,incident.Errno,
+                    incident.Reason,incident.Seq,Next(store,r.State).Reason);
+                Assert(incident.State == r.State && incident.Digest == r.Digest && !incident.Uncertain,"no publication");
+                store.Dispose();
+                store.Dispose();
+                Console.WriteLine("{0} {1} {2} closes={3} markers={4}",store.Result.Stage,store.Result.Errno,
+                    store.Result.Reason,close_count(),marker_count());
+                return;
+            }
             if (args[0] == "inspect")
             {
                 Assert((r.State != null) == (r.Reason == "ok"),"publication");

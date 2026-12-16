@@ -230,6 +230,21 @@ def classifications(root, rows):
     print('slot classifications=', count, 'access=2 race=1 restartErrors=4')
 
 
+def compound(root, rows):
+    variant = Path(exe[1]).parent / 'compound' / 'StorageTests.exe'
+    a, b = pack(3, rows[12]), pack(2, rows[11])
+    for stage in ['write', 'read']:
+        path = fresh(root, a, b)
+        lines = sp.check_output(['mono', variant, 'compound', path, stage], timeout=60, text=True).splitlines()
+        print('compound', stage, lines, flush=True)
+        expected = f'{stage} {errno.EIO} media'
+        assert lines == [expected + ' seq=15 next=frozen', expected + ' closes=2 markers=1']
+        assert not (path/'.media-error').exists()
+        assert (path/'A').read_bytes() == a and (path/'B').read_bytes() == b
+        # Diagnostic only: absence of a marker cannot clear an external incident.
+        assert run('inspect', path)[0].split() == [b'ok', b'3', b'15']
+
+
 start = time.monotonic()
 with tempfile.TemporaryDirectory(dir=Path(exe[1]).parent) as tmp:
     root = Path(tmp)
@@ -242,6 +257,7 @@ with tempfile.TemporaryDirectory(dir=Path(exe[1]).parent) as tmp:
     for repeat in range(3):
         rows = run('control')
         if not repeat:
+            compound(root, rows)
             classifications(root, rows)
             failures(root, rows)
             for stage in barriers:
