@@ -135,6 +135,14 @@ namespace Soondot.Baseball.Simulation
                 return version;
             }
 
+            // Width is not depth. Sort decoded names per open object rather than
+            // keeping value offsets for every extension or relying on hash distribution.
+            static void CheckUnique(List<string> keys)
+            {
+                keys.Sort(StringComparer.Ordinal);
+                for (int i=1; i<keys.Count; i++) Require(keys[i-1] != keys[i]);
+            }
+
             void Skip(int depth, bool envelope = false)
             {
                 Space();
@@ -144,18 +152,19 @@ namespace Soondot.Baseball.Simulation
                     bool obj = text[pos++] == '{';
                     char end = obj ? '}' : ']';
                     if (Take(end)) return;
-                    var keys = obj && envelope ? new HashSet<string>(StringComparer.Ordinal) : null;
+                    var keys = obj && envelope ? new List<string>() : null;
                     do
                     {
                         if (obj)
                         {
-                            if (envelope) Require(keys.Count < 64 && keys.Add(JsonString()));
+                            if (envelope) keys.Add(JsonString());
                             else Str();
                             Require(Take(':'));
                         }
                         Skip(depth+1,envelope);
                     } while (Take(','));
                     Require(Take(end));
+                    if (keys != null) CheckUnique(keys);
                 }
                 else if (Current == '"') { if (envelope) JsonString(false); else Str(); }
                 else if (!Word("null") && !Word("true") && !Word("false"))
@@ -166,20 +175,32 @@ namespace Soondot.Baseball.Simulation
             internal Dictionary<string,Json> Fields(bool root = false)
             {
                 var fields = new Dictionary<string,Json>(StringComparer.Ordinal);
+                var keys = root ? new List<string>() : null;
                 Require(Take('{'));
                 if (!Take('}'))
                 {
                     do
                     {
                         string key = root ? JsonString() : Str();
-                        Require(fields.Count < 64 && Take(':'));
-                        fields.Add(key,this); // duplicate key is an error
+                        Require(Take(':'));
+                        if (root)
+                        {
+                            keys.Add(key);
+                            if (key == "saveVersion" || key == "format" || key == "formatVersion" ||
+                                key == "engineVersion" || key == "rulesVersion") fields.Add(key,this);
+                        }
+                        else
+                        {
+                            Require(fields.Count < 64); // v1 only
+                            fields.Add(key,this);
+                        }
                         Skip(1,root);
                     } while (Take(','));
                     Require(Take('}'));
                 }
                 Space();
                 Require(!root || pos == text.Length);
+                if (root) CheckUnique(keys);
                 return fields;
             }
             internal IEnumerable<Json> Items()

@@ -31,6 +31,35 @@ internal static partial class ProgressTests
         DenyBody(Encoding.UTF8.GetBytes(body.Remove(at,from.Length).Insert(at,to)),from,reason);
     }
 
+    static string ExtraKeys(int count)
+    {
+        return string.Join(",",Enumerable.Range(0,count).Select(i => "\"k"+i+"\":"+i));
+    }
+
+    static void CheckWidth(string future)
+    {
+        foreach (int count in new[] {64,65,4096})
+        {
+            string nested = "\"extra\":{"+ExtraKeys(count)+"}";
+            DenyBody(Encoding.UTF8.GetBytes(future.Insert(1,nested+",")),"future Defense "+count,"unsupported");
+            foreach (bool season in new[] {true,false})
+            {
+                string header = season ? "\"saveVersion\":1" : "\"format\":\"match-test\",\"formatVersion\":2";
+                string root = ExtraKeys(count-(season ? 1 : 2));
+                foreach (string fields in new[] {root,nested})
+                {
+                    DenyBody(Encoding.UTF8.GetBytes("{"+header+","+fields+"}"),"version first "+count,"unsupported");
+                    DenyBody(Encoding.UTF8.GetBytes("{"+fields+","+header+"}"),"version last "+count,"unsupported");
+                }
+            }
+        }
+        const string duplicate = ",\"\\u006b0\":1";
+        const string prefix = "{\"saveVersion\":1,";
+        DenyBody(Encoding.UTF8.GetBytes(prefix+ExtraKeys(63)+duplicate+"}"),"duplicate root key 65");
+        DenyBody(Encoding.UTF8.GetBytes(prefix+"\"extra\":{"+ExtraKeys(64)+duplicate+"}}"),"duplicate nested key 65");
+        DenyBody(Encoding.UTF8.GetBytes(prefix+ExtraKeys(65)+",}"),"wide trailing comma");
+    }
+
     static void CheckVersions(string body)
     {
         const string version = "\"formatVersion\":1";
@@ -57,6 +86,8 @@ internal static partial class ProgressTests
         var invalid = Encoding.UTF8.GetBytes(prefix+"\"x\"}");
         invalid[invalid.Length-3] = 0xff;
         DenyBody(invalid,"future utf8");
+        DenyBody(Encoding.UTF8.GetBytes(body.Insert(1,ExtraKeys(65)+",")),"wide v1");
+        CheckWidth(future);
     }
 
     static void CheckCorruption(MatchState change, MatchState walk)
