@@ -137,14 +137,19 @@ namespace Soondot.Baseball.Simulation
             if (ball < single) return Reach(g,"single",1,extra);
             if (ball < single+200-p.Field) return Reach(g,"error",1,false);
 
+            return FieldOut(g,ball < 7000 && extra);
+        }
+
+        internal static BattedPlay FieldOut(GameState g, bool fly)
+        {
             var caught = new Move(g.BatterId,0,1,"out");
-            if (ball < 7000 && extra && g.Outs < 2 && g.Bases[2] != null)
+            if (fly && g.Outs < 2 && g.Bases[2] != null)
                 return new BattedPlay("sacFly","CF",4,new[] {
                     caught, new Move(g.Bases[2].PlayerId,3,4,"safe") },null);
             return new BattedPlay("out","SS",1,new[] { caught },g.Outs == 2 ? "beforeFirst" : null);
         }
 
-        static BattedPlay Reach(GameState g, string kind, int bags, bool extra)
+        internal static BattedPlay Reach(GameState g, string kind, int bags, bool extra)
         {
             var moves = new List<Move>();
             int? target = null;

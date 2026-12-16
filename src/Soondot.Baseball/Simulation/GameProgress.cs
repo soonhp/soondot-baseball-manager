@@ -89,7 +89,7 @@ namespace Soondot.Baseball.Simulation
 
         // Keep the winning call, not later tags or extra runs. Complete only
         // required advances for runners without a call at that instant.
-        static BattedPlay LimitWalkOff(GameState n, BattedPlay play)
+        internal static BattedPlay LimitWalkOff(GameState n, BattedPlay play)
         {
             if (play.Kind == "homeRun" || play.ThirdOutKind == "force" ||
                 play.ThirdOutKind == "beforeFirst") return play;

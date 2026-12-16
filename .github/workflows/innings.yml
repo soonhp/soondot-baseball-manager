@@ -62,3 +62,6 @@ jobs:
           grep -Fx 'PASS 162005 resolver checks' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'Synthetic resume p2023: pitches=255, events=378, score=4-5, position=00000000000004fb' "$RUNNER_TEMP/simulation.txt"
           grep -Fx 'PASS 1949 synthetic session checks' "$RUNNER_TEMP/simulation.txt"
+          mono "$RUNNER_TEMP/simulation.exe" checkpoint | tee "$RUNNER_TEMP/checkpoint.txt"
+          grep -Fx 'PASS synthetic p2023 C1/C2 x3: 255 pitches, 378 events, 4-5, differences=0' "$RUNNER_TEMP/checkpoint.txt"
+          grep -Fx 'PASS checkpoint boundaries' "$RUNNER_TEMP/checkpoint.txt"
