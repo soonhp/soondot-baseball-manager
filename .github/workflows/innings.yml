@@ -65,3 +65,11 @@ jobs:
           mono "$RUNNER_TEMP/simulation.exe" checkpoint | tee "$RUNNER_TEMP/checkpoint.txt"
           grep -Fx 'PASS synthetic p2023 C1/C2 x3: 255 pitches, 378 events, 4-5, differences=0' "$RUNNER_TEMP/checkpoint.txt"
           grep -Fx 'PASS checkpoint boundaries' "$RUNNER_TEMP/checkpoint.txt"
+      - name: Test locked A/B storage and process interruption
+        shell: bash
+        run: |
+          set -euo pipefail
+          mono --version
+          bash tests/Soondot.Baseball.Tests/Storage/build.sh "$RUNNER_TEMP"
+          python3 -u tests/Soondot.Baseball.Tests/Storage/replay.py "$RUNNER_TEMP/StorageTests.exe" | tee "$RUNNER_TEMP/storage.txt"
+          grep -Fx 'PASS storage C1/C2 x3: 255 pitches, 378 events, 4-5, differences=0' "$RUNNER_TEMP/storage.txt"
