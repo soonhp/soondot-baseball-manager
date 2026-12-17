@@ -47,7 +47,11 @@ public sealed class C1Lane
     public bool Ready => store != null && Current != null && !Busy;
     public string Notice { get; private set; }
 
-    public void Start(string directory)
+    public int Acks { get; private set; }
+    public string DirectoryPath => path;
+    public StoreResult FirstFailure { get; private set; }
+
+    public void Start(string directory, bool half = false)
     {
         if (path != null) throw new InvalidOperationException();
         path = directory;
@@ -56,7 +60,23 @@ public sealed class C1Lane
         for (int i=0; i<10 && r.Reason == "ok"; i++)
             r = store.Submit(C1Fixture.Request(r.State.Game));
         if (r.Reason == "ok") r = store.Submit(new Command("c12","g1",12,"A","aggressive",null,11));
-        if (r.Reason != "ok" || r.Stage != "ack" || r.Seq != 13 || !Known(r))
+        if (half && r.Reason == "ok" && Known(r))
+        {
+            r = store.Submit(new Command("c13","g1",13,"B","change","BR",11));
+            while (r.Reason == "ok" && r.Seq < 36)
+            {
+                var g = r.State.Game;
+                if (r.State.Phase == MatchPhase.Pitch) r = store.Submit(C1Fixture.Request(g));
+                else if (r.State.Phase == MatchPhase.Offense || r.State.Phase == MatchPhase.Defense)
+                {
+                    bool offense = r.State.Phase == MatchPhase.Offense;
+                    r = store.Submit(new Command("c"+g.LastSeq,g.GameId,g.LastSeq,offense ? "A" : "B",
+                        offense ? "careful" : "keep",null,g.PitchNo+1));
+                }
+                else break;
+            }
+        }
+        if (r.Reason != "ok" || r.Stage != "ack" || r.Seq != (half ? 36 : 13) || !Known(r))
         {
             Stop(r);
             return;
@@ -77,7 +97,8 @@ public sealed class C1Lane
 
     public bool Pitch()
     {
-        if (!Ready || Current.State.Phase != MatchPhase.Pitch || Current.Seq != 15) return false;
+        if (!Ready || Current.State.Phase != MatchPhase.Pitch ||
+            !(Current.Seq == 15 || Current.Seq == 36 || Current.Seq == 39 && Current.Stage == "open")) return false;
         pitch = C1Fixture.Request(Current.State.Game);
         return true;
     }
@@ -94,6 +115,8 @@ public sealed class C1Lane
             : string.Join(",",pitch.GameId,pitch.ExpectedLastSeq,pitch.PitchNo,pitch.PitcherId,pitch.BatterId);
         Submits++;
         reply = command != null ? store.Submit(command) : store.Submit(pitch);
+        if (reply.Reason == "ok" && reply.Stage == "ack") Acks++;
+        if (reply.Reason != "ok" && reply.Stage != "engine" && FirstFailure == null) FirstFailure = reply;
     }
 
     // S2 digests from the fixed synthetic replay cover the entire history,
@@ -106,6 +129,9 @@ public sealed class C1Lane
             case 14: return r.Generation == 13 && r.Digest == "36e5dad7bb7c493404491138ef1f347ce37083c79c536ee69258e75115569a85";
             case 15: return r.Generation == 13 && r.Digest == "cb3d6b2a18289cdaafbc175010a36bd0cf875ac6d5da76230d50f134c4b8f28e";
             case 17: return r.Generation == 14 && r.Digest == "a49b6f5d7c0de2895e52eb3795b4b18c9e11f44d6a99b1253465972cfd2a4e42";
+            case 36: return r.Generation == 29 && r.Digest == "64b975e320e3469e49073b0de74fff387a2993a44fe9f356200e4d9b73eac8e6";
+            case 39: return r.Generation == 30 && r.Digest == "8aa8708bc8fab52d97095fb42ce214671a283a667a8e0dd7c6fc968656d89225";
+            case 40: return r.Generation == 31 && r.Digest == "636b672098c8794a5815d34459ad471452688dc97e28a60b56f288769a880964";
             default: return false;
         }
     }
@@ -120,9 +146,12 @@ public sealed class C1Lane
         if (pitch != null)
         {
             var p = s.Ledger[Current.Seq].Payload as PitchEvent;
-            return r.Seq == 17 && pitch.ExpectedLastSeq == Current.Seq && p != null &&
+            bool batch = Current.Seq == 15 && r.Seq == 17 && s.Ledger.Last().Payload is PlayEvent ||
+                Current.Seq == 36 && r.Seq == 39 && s.Ledger[37].Payload is PlayEvent &&
+                s.Ledger.Last().Payload is HalfEndedEvent || Current.Seq == 39 && r.Seq == 40;
+            return batch && pitch.ExpectedLastSeq == Current.Seq && p != null &&
                 p.GameId == pitch.GameId && p.PitchNo == pitch.PitchNo && p.BatterId == pitch.BatterId &&
-                p.PitcherId == pitch.PitcherId && s.Ledger.Last().Payload is PlayEvent;
+                p.PitcherId == pitch.PitcherId && s.Game.PitchNo == pitch.PitchNo;
         }
         var c = s.AcceptedCommands.Last();
         var d = s.Ledger[Current.Seq].Payload as Decision;
@@ -145,6 +174,7 @@ public sealed class C1Lane
         Blocked = true;
         Notice = r.Reason == "ok" ? "State mismatch" : r.Reason + " / " + r.Stage + " / " + r.Errno;
         Recovery = store.Recovery;
+        if (r.Reason != "ok" && FirstFailure == null) FirstFailure = r;
         Close();
     }
 
@@ -189,6 +219,7 @@ public sealed class C1Lane
         if (before != handle.Result)
         {
             var failure = handle.Result;
+            if (FirstFailure == null) FirstFailure = failure;
             Blocked = true;
             Notice = failure.Reason + " / " + failure.Stage + " / " + failure.Errno;
         }

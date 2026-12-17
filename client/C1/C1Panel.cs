@@ -14,7 +14,7 @@ sealed class C1Panel
     public string Selection { get; private set; }
     public int Inputs { get; private set; }
     internal bool Hold;
-    bool paused, failed;
+    bool paused, failed, reopen;
     int unlock;
     string armed;
     GUIStyle label;
@@ -44,10 +44,20 @@ sealed class C1Panel
         EditorApplication.pauseStateChanged += state => Active?.Pause(state == PauseState.Paused);
     }
 
+    [MenuItem("Baseball/Play first half transition")]
+    static void PlayHalf()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+        SessionState.SetBool("Baseball.NextHalf",true);
+        EditorApplication.EnterPlaymode();
+    }
+
     internal void NewFixture()
     {
         Lane = new C1Lane();
-        Guard(() => Lane.Start(Path.GetFullPath("Library/C1/" + Guid.NewGuid().ToString("N"))));
+        bool half = SessionState.GetBool(C2Smoke.Key,false) || SessionState.GetBool("Baseball.NextHalf",false);
+        SessionState.EraseBool("Baseball.NextHalf");
+        Guard(() => Lane.Start(Path.GetFullPath("Library/C1/" + Guid.NewGuid().ToString("N")),half));
     }
 
 
@@ -74,6 +84,7 @@ sealed class C1Panel
     {
         if (paused == value || failed) return;
         paused = value;
+        reopen = false;
         Selection = armed = null;
         unlock = Time.frameCount + 2;
         if (paused) Guard(Lane.Suspend);
@@ -82,6 +93,7 @@ sealed class C1Panel
 
     void Tick()
     {
+        if (reopen) { Pause(true); Pause(false); return; }
         if (paused || failed || !Lane.Busy || Lane.Blocked || Lane.Interrupted) return;
         if (!Lane.Waiting) Guard(Lane.Execute);
         else if (!Hold)
@@ -144,6 +156,25 @@ sealed class C1Panel
         Row(42,$"AWAY   {g.AwayRuns}     :     {g.HomeRuns}   HOME",26,Color.white);
         Row(72,$"{g.Outs} OUT      {g.Balls}-{g.Strikes}      /      {g.PitcherId}  vs  {g.BatterId}      /      {g.PitchNo} pitches",16,Color.white);
         Row(106,string.Join("      ",g.Bases.Select((b,i) => $"{i+1}B   " + (b == null ? "-" : b.PlayerId+"  ("+b.ResponsiblePitcherId+")"))),16,Mint);
+        if (g.LastSeq >= 36)
+        {
+            Row(138,$"BAT {g.BatterId[0]}    /    FIELD {g.PitcherId[0]}    /    ORDER   A {g.AwaySlot}   B {g.HomeSlot}",16,Color.white);
+            if (paused || reopen || !Lane.Ready)
+                Row(194,paused ? "PAUSED" : reopen ? "OPENING ..." : Lane.Interrupted ? Lane.Notice : "SAVING ...",18,Amber);
+            else
+            {
+                if (g.LastSeq == 36 || g.LastSeq == 39 && Lane.Current.Stage == "open")
+                {
+                    if (Button(16,190,"NEXT PITCH")) Lane.Pitch();
+                }
+                else if (Button(328,190,"REOPEN SAVE")) reopen = true;
+                string detail = g.LastSeq == 39 ? "Side retired" : g.LastSeq == 40 ?
+                    ((PitchEvent)s.Ledger.Last().Payload).Result : "Two outs";
+                Row(254,$"{detail}    /    {Lane.Notice}    /    Gen {Lane.Current.Generation}",17,Mint);
+            }
+            if (Event.current.rawType == EventType.MouseUp && Event.current.button == 0) armed = null;
+            return;
+        }
         if (paused || !Lane.Ready)
         {
             Row(194,paused ? "PAUSED" : Lane.Interrupted ? Lane.Notice : "SAVING ...",18,Amber);
