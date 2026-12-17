@@ -9,6 +9,8 @@
 /*.png
 /*.log
 /.vs*/
+/Assets/Editor/C1/
+/Assets/Editor/C1.meta
 
 # Keep only the settings needed to open and run the preview.
 /ProjectSettings/*

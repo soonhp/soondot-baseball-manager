@@ -19,6 +19,16 @@ public sealed class MatchPanel : MonoBehaviour
     static readonly Color Ink = new Color32(10, 24, 39, 255);
     static readonly Color Slate = new Color32(30, 53, 75, 255);
     GUIStyle label;
+#if UNITY_EDITOR_OSX
+    public System.Action DrawSession, Pump;
+    public int TestInset { get; set; }
+    public Rect SessionArea { get; private set; }
+    public System.Action<bool> Suspend;
+    void Update() => Pump?.Invoke();
+    void OnDisable() => Suspend?.Invoke(true);
+    void OnEnable() => Suspend?.Invoke(false);
+    void OnApplicationPause(bool paused) => Suspend?.Invoke(paused || !isActiveAndEnabled);
+#endif
 
     public static Rect GuiArea(Rect safe, float height) =>
         new Rect(safe.x, height - safe.yMax, safe.width, safe.height);
@@ -26,6 +36,11 @@ public sealed class MatchPanel : MonoBehaviour
     void OnGUI()
     {
         Rect area = GuiArea(Screen.safeArea, Screen.height);
+#if UNITY_EDITOR_OSX
+        if (TestInset > 0) area.xMin += area.width * 0.06f;
+        if (TestInset < 0) area.xMax -= area.width * 0.06f;
+        SessionArea = area;
+#endif
         if (area.width <= 0 || area.height <= 0) return;
         float unit = Mathf.Min(area.width / 640f, area.height / 320f);
         GUI.BeginGroup(area);
@@ -34,6 +49,15 @@ public sealed class MatchPanel : MonoBehaviour
             new Vector3((area.width - 640 * unit) / 2, (area.height - 320 * unit) / 2),
             Quaternion.identity, new Vector3(unit, unit, 1));
         label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+#if UNITY_EDITOR_OSX
+        if (DrawSession != null)
+        {
+            DrawSession();
+            GUI.matrix = old;
+            GUI.EndGroup();
+            return;
+        }
+#endif
         Fill(new Rect(16, 14, 608, 120), Slate);
         Text(new Rect(20, 22, 600, 30), "EXHIBITION     /     " + Preview.Inning, 16, Mint);
         Text(new Rect(20, 49, 600, 72), Preview.Score, 36, Color.white);
