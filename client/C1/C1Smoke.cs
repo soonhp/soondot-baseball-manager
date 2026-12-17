@@ -41,6 +41,12 @@ static class C1Smoke
 
     static void Click(float x, float y)
     {
+        Send(view,x,y,EventType.MouseDown);
+        Send(view,x,y,EventType.MouseUp);
+    }
+
+    internal static void Send(EditorWindow view, float x, float y, EventType kind, int button = 0)
+    {
         var ui = C1Panel.Active;
         var area = ui.Area;
         float scale = Mathf.Min(area.width/640,area.height/320);
@@ -48,8 +54,7 @@ static class C1Smoke
         var rect = (Rect)view.GetType().GetProperty("targetInParent",System.Reflection.BindingFlags.Instance |
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).GetValue(view);
         var pos = rect.position + Vector2.Scale(rect.size,new Vector2(pixel.x/ui.Size.x,pixel.y/ui.Size.y));
-        foreach (var kind in new[] {EventType.MouseDown,EventType.MouseUp})
-            view.SendEvent(new Event {type=kind,mousePosition=pos,button=0,clickCount=1});
+        view.SendEvent(new Event {type=kind,mousePosition=pos,button=button,clickCount=1});
     }
 
     static void Tick()
