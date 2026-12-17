@@ -41,6 +41,7 @@ static class EditorLane
         using (var disk = MatchStore.Open(path))
             Check(disk.Submit(new PitchRequest("g1",15,11,"BR","A3")).Reason == "staleSeq" &&
                 Files(path) == saved, "stale pitch unchanged");
+        RestartChecks();
         Interruptions();
         var half = new C1Lane();
         half.Start(Fresh(),true);
@@ -65,6 +66,49 @@ static class EditorLane
 
     static string Files(string dir) => string.Join(":",new[] {"A","B"}.Select(name =>
         Convert.ToBase64String(File.ReadAllBytes(Path.Combine(dir,name)))));
+
+    static void RestartChecks()
+    {
+        foreach (var fault in new[] {"unknown", "missing", "backup", "corrupt", "stage", "game", "locked", "media", "ok"})
+        {
+            string dir = Fresh();
+            var source = new C1Lane();
+            if (fault == "game") C1Fixture.Create(dir,"g2").Dispose();
+            else if (fault != "missing")
+            {
+                source.Start(dir);
+                Check(source.Decide("BR"),"prepare");
+                source.Execute(); source.Delivery(); source.Suspend();
+            }
+            if (fault == "backup") File.Delete(Path.Combine(dir,"B"));
+            if (fault == "corrupt") File.WriteAllBytes(Path.Combine(dir,"A"),new byte[] {0});
+            if (fault == "media") File.WriteAllText(Path.Combine(dir,".media-error"),"EIO");
+            int seq = fault == "stage" ? 17 : 15;
+            if (fault != "unknown") File.WriteAllText(dir+".allow",seq.ToString());
+            Func<string> snapshot = () => !Directory.Exists(dir) ? "absent" : string.Join(":",
+                Directory.GetFiles(dir).OrderBy(x=>x).Select(x=>x+Convert.ToBase64String(File.ReadAllBytes(x))));
+            var before = snapshot();
+            using (var owner = fault == "locked" ? MatchStore.Open(dir) : null)
+            {
+                var lane = new C1Lane();
+                lane.Restart(dir,seq);
+                Check(!lane.Busy && lane.Submits == 0 && lane.Acks == 0 && snapshot() == before,fault);
+                if (fault == "ok") Check(lane.Ready && lane.Current.Seq == 15,"open only");
+                else
+                {
+                    lane.Resume();
+                    Check(lane.Blocked && lane.Current == null && !lane.Pitch() && !lane.Decide("BR"),fault);
+                    if (fault == "locked" || fault == "media")
+                        Check(lane.FirstFailure.Reason == (fault == "locked" ? "busy" : "media"),fault);
+                }
+                lane.Suspend();
+                var again = new C1Lane();
+                again.Restart(dir,15);
+                Check(again.Blocked && snapshot() == before,"spent admission: "+fault);
+                Console.WriteLine("PASS restart "+fault);
+            }
+        }
+    }
 
     static void Boundary(bool bottom,string point)
     {

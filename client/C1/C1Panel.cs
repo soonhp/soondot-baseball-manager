@@ -39,7 +39,12 @@ sealed class C1Panel
             panel.DrawSession = () => session.Draw(panel.SessionArea);
             panel.Pump = Active.Tick;
             panel.Suspend = Active.Pause;
-            Active.NewFixture();
+            if (C2Smoke.Restarting)
+            {
+                session.Lane = new C1Lane();
+                session.Guard(() => C2Smoke.Attach(session.Lane));
+            }
+            else session.NewFixture();
         };
         EditorApplication.pauseStateChanged += state => Active?.Pause(state == PauseState.Paused);
     }

@@ -17,16 +17,16 @@ static class C1Fixture
         return new GameSide(team,roster,new Lineup(team,team+"P",order));
     }
 
-    public static MatchStore Create(string path)
+    public static MatchStore Create(string path, string id = "g1")
     {
         Directory.CreateDirectory(path);
-        var g = GameProgress.Start("g1",Side("A"),Side("B")).State;
+        var g = GameProgress.Start(id,Side("A"),Side("B")).State;
         var starter = Enumerable.Repeat(69,10).Concat(new[] {70}).ToArray();
         var ratings = g.Players.Select(p => new MatchRatings(p.PlayerId,50,50,50,50,50,
             p.PlayerId == "BR" ? 1 : 100,50,
             p.PlayerId == "BP" ? starter : p.PlayerId == "BR" ? new[] {70} : new[] {0}));
-        return MatchStore.Create(path, MatchSession.Start(g,RngV1.Create("p2023","g1","match"),
-            RngV1.Create("p2023","g1","ai"),ratings,50,50));
+        return MatchStore.Create(path, MatchSession.Start(g,RngV1.Create("p2023",id,"match"),
+            RngV1.Create("p2023",id,"ai"),ratings,50,50));
     }
 
     public static PitchRequest Request(GameState g) =>
@@ -86,6 +86,46 @@ public sealed class C1Lane
         Resume();
     }
 
+    // One-use test admission outside S2. The runner grants it only after
+    // an acknowledged, clean exit; never retry even if Open fails.
+    internal void Restart(string directory, int seq)
+    {
+        if (path != null) throw new InvalidOperationException();
+        path = directory;
+        Blocked = true;
+        Notice = "Unverified restart";
+        var used = path + ".used-" + seq;
+        if (!File.Exists(path+".allow")) return;
+        File.Move(path+".allow",used);
+        if (File.ReadAllText(used) != seq.ToString() ||
+            !(seq == 15 || seq == 17 || seq == 39 || seq == 40)) return;
+        store = MatchStore.Open(path);
+        var r = store.Result;
+        if (r.Reason != "ok" || r.Stage != "open" || r.Seq != seq || !Known(r) ||
+            r.State.Game.GameId != "g1" || !PairMatches(r)) { Stop(r); return; }
+        Current = r;
+        Blocked = false;
+        Notice = "Verified on disk";
+    }
+
+    // S2 permits a single surviving slot. These four fixtures require both
+    // validated slots in their original positions, including the predecessor.
+    bool PairMatches(StoreResult r)
+    {
+        int prior = r.Seq == 15 ? 13 : r.Seq == 17 ? 15 : r.Seq == 39 ? 36 : 39;
+        foreach (string name in new[] {"A","B"})
+        {
+            bool active = (r.Generation % 2 == 1) == (name == "A");
+            var file = Path.Combine(path,name);
+            if (!File.Exists(file)) return false;
+            var bytes = File.ReadAllBytes(file);
+            if (bytes.Length < 40) return false;
+            var digest = BitConverter.ToString(bytes,bytes.Length-32).Replace("-","").ToLowerInvariant();
+            if (!Known(active ? r.Seq : prior,active ? r.Generation : r.Generation-1,digest)) return false;
+        }
+        return true;
+    }
+
     public bool Decide(string target)
     {
         if (!Ready || Current.State.Phase != MatchPhase.Defense || Current.Seq != 13) return false;
@@ -121,17 +161,18 @@ public sealed class C1Lane
 
     // S2 digests from the fixed synthetic replay cover the entire history,
     // including both RNGs and the ledger prefix. Not a general save reader.
-    static bool Known(StoreResult r)
+    static bool Known(StoreResult r) => Known(r.Seq,r.Generation,r.Digest);
+    static bool Known(int seq, ulong generation, string digest)
     {
-        switch (r.Seq)
+        switch (seq)
         {
-            case 13: return r.Generation == 12 && r.Digest == "59ac3fb4b2f58649a1e9a39b5078b067afccaeb6dde3ef9b25258bac5fd1fc9d";
-            case 14: return r.Generation == 13 && r.Digest == "36e5dad7bb7c493404491138ef1f347ce37083c79c536ee69258e75115569a85";
-            case 15: return r.Generation == 13 && r.Digest == "cb3d6b2a18289cdaafbc175010a36bd0cf875ac6d5da76230d50f134c4b8f28e";
-            case 17: return r.Generation == 14 && r.Digest == "a49b6f5d7c0de2895e52eb3795b4b18c9e11f44d6a99b1253465972cfd2a4e42";
-            case 36: return r.Generation == 29 && r.Digest == "64b975e320e3469e49073b0de74fff387a2993a44fe9f356200e4d9b73eac8e6";
-            case 39: return r.Generation == 30 && r.Digest == "8aa8708bc8fab52d97095fb42ce214671a283a667a8e0dd7c6fc968656d89225";
-            case 40: return r.Generation == 31 && r.Digest == "636b672098c8794a5815d34459ad471452688dc97e28a60b56f288769a880964";
+            case 13: return generation == 12 && digest == "59ac3fb4b2f58649a1e9a39b5078b067afccaeb6dde3ef9b25258bac5fd1fc9d";
+            case 14: return generation == 13 && digest == "36e5dad7bb7c493404491138ef1f347ce37083c79c536ee69258e75115569a85";
+            case 15: return generation == 13 && digest == "cb3d6b2a18289cdaafbc175010a36bd0cf875ac6d5da76230d50f134c4b8f28e";
+            case 17: return generation == 14 && digest == "a49b6f5d7c0de2895e52eb3795b4b18c9e11f44d6a99b1253465972cfd2a4e42";
+            case 36: return generation == 29 && digest == "64b975e320e3469e49073b0de74fff387a2993a44fe9f356200e4d9b73eac8e6";
+            case 39: return generation == 30 && digest == "8aa8708bc8fab52d97095fb42ce214671a283a667a8e0dd7c6fc968656d89225";
+            case 40: return generation == 31 && digest == "636b672098c8794a5815d34459ad471452688dc97e28a60b56f288769a880964";
             default: return false;
         }
     }
